@@ -741,11 +741,10 @@ export const generateComplianceRequirementsFromMRF = async (
 ) => {
   const { app, templatesToApply, defaultDeadline } = await resolveComplianceTemplatesForApplication(applicationId);
 
-  if (!app || !app.jobPosting) return [];
+  if (!app || !app.jobPosting || templatesToApply.length === 0) return [];
 
-  const created = [];
-  for (const item of templatesToApply) {
-    const rec = await prisma.complianceRequirement.create({
+  const created = await prisma.$transaction(templatesToApply.map((item) =>
+    prisma.complianceRequirement.create({
       data: {
         applicationId,
         documentLabel: item.documentLabel,
@@ -753,9 +752,8 @@ export const generateComplianceRequirementsFromMRF = async (
         deadline: defaultDeadline,
         reviewStatus: "PENDING",
       },
-    });
-    created.push(rec);
-  }
+    })
+  ));
 
   if (created.length > 0 && app.userId && options.notifyApplicant !== false) {
     const labels = created.slice(0, 5).map((r) => r.documentLabel).join(", ");
