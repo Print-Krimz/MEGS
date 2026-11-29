@@ -617,9 +617,10 @@ export interface ResolvedComplianceResult {
 }
 
 export const resolveComplianceTemplatesForApplication = async (
-  applicationId: number
+  applicationId: number,
+  db: Pick<typeof prisma, "application"> = prisma
 ): Promise<ResolvedComplianceResult> => {
-  const app = await prisma.application.findUnique({
+  const app = await db.application.findUnique({
     where: { id: applicationId },
     include: {
       jobPosting: {
@@ -739,21 +740,26 @@ export const generateComplianceRequirementsFromMRF = async (
   applicationId: number,
   options: { notifyApplicant?: boolean } = {}
 ) => {
-  const { app, templatesToApply, defaultDeadline } = await resolveComplianceTemplatesForApplication(applicationId);
-
-  if (!app || !app.jobPosting || templatesToApply.length === 0) return [];
-
-  const created = await prisma.$transaction(templatesToApply.map((item) =>
-    prisma.complianceRequirement.create({
-      data: {
-        applicationId,
-        documentLabel: item.documentLabel,
-        isRequired: item.isRequired,
-        deadline: defaultDeadline,
-        reviewStatus: "PENDING",
-      },
-    })
-  ));
+  const { app, created, defaultDeadline } = await prisma.$transaction(async (tx) => {
+    // Locks the application row so two creators never both see an empty checklist and add it twice.
+    await tx.$queryRaw`SELECT id FROM "Application" WHERE id = ${applicationId} FOR UPDATE`;
+    const { app, templatesToApply, defaultDeadline } = await resolveComplianceTemplatesForApplication(applicationId, tx);
+    const created = [];
+    if (app?.jobPosting) {
+      for (const item of templatesToApply) {
+        created.push(await tx.complianceRequirement.create({
+          data: {
+            applicationId,
+            documentLabel: item.documentLabel,
+            isRequired: item.isRequired,
+            deadline: defaultDeadline,
+            reviewStatus: "PENDING",
+          },
+        }));
+      }
+    }
+    return { app, created, defaultDeadline };
+  });
 
   if (created.length > 0 && app.userId && options.notifyApplicant !== false) {
     const labels = created.slice(0, 5).map((r) => r.documentLabel).join(", ");
