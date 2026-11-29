@@ -19,19 +19,6 @@ import { OPEN_JOB_SELECT } from './open-job-select.js';
 export const fetchOpenJobs = async (filters?: ApplicantJobFilters & { page?: number; limit?: number }) => {
   const where: any = { status: "OPEN", ...(await buildApplicantJobWhere(filters)) };
 
-  if (filters?.search && filters.search.trim()) {
-    const term = filters.search.trim();
-    where.OR = [
-      { title: { contains: term, mode: "insensitive" } },
-      { description: { contains: term, mode: "insensitive" } },
-      { requirements: { contains: term, mode: "insensitive" } },
-      { location: { contains: term, mode: "insensitive" } },
-      // The landing page's "Hiring now" chips search by company, so the client's names must match too.
-      { mrf: { client: { name: { contains: term, mode: "insensitive" } } } },
-      { mrf: { client: { tradeName: { contains: term, mode: "insensitive" } } } },
-    ];
-  }
-
   const paginationRequested = filters?.page !== undefined || filters?.limit !== undefined;
   const page = filters?.page ?? 1;
   const limit = filters?.limit ?? 25;

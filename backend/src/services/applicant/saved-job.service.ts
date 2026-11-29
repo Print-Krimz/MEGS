@@ -1,5 +1,6 @@
 import prisma from "../../utils/prisma.js";
 import { buildApplicantJobWhere } from "./job-filter.service.js";
+import { OPEN_JOB_SELECT } from "./open-job-select.js";
 
 export const MAX_SAVED_JOBS = 10;
 
@@ -89,19 +90,7 @@ export const listSavedJobsService = async (
   userId: string,
   filters?: ListSavedJobsFilters
 ) => {
-  const jobPostingWhere: any = {
-    status: "OPEN",
-  };
-
-  if (filters?.search?.trim()) {
-    const term = filters.search.trim();
-    jobPostingWhere.OR = [
-      { title: { contains: term, mode: "insensitive" } },
-      { description: { contains: term, mode: "insensitive" } },
-    ];
-  }
-
-  Object.assign(jobPostingWhere, await buildApplicantJobWhere(filters));
+  const jobPostingWhere = { status: "OPEN", ...(await buildApplicantJobWhere(filters)) };
 
   const where: any = {
     userId,
@@ -112,14 +101,8 @@ export const listSavedJobsService = async (
 
   const includeRelations = {
     jobPosting: {
-      include: {
-        mrf: {
-          // The reason for a request is for the team only, never for applicants.
-          omit: { requestReason: true, requestReasonNote: true },
-          include: {
-            client: true,
-          },
-        },
+      select: {
+        ...OPEN_JOB_SELECT,
         _count: {
           select: {
             applications: true,
