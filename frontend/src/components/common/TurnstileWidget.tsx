@@ -196,6 +196,12 @@ export const TurnstileWidget = forwardRef<TurnstileWidgetRef, TurnstileWidgetPro
                   setErrorMessage(null);
                   onSuccessRef.current(token);
                 },
+                // Widget is waiting for the user to tick the checkbox: that is not a stall.
+                "before-interactive-callback": () => {
+                  if (!isMountedRef.current) return;
+                  clearStallTimer();
+                  setIsStalled(false);
+                },
                 "expired-callback": () => {
                   if (!isMountedRef.current) return;
                   clearStallTimer();
